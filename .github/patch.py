@@ -54,6 +54,8 @@ def replace_fn_body(text, signature, new_body, label):
     start = text.find(signature)
     if start < 0:
         sys.exit("FAILED: %s not found" % label)
+    nl = "\r\n" if "\r\n" in text[: start + 2000] else "\n"
+    new_body = new_body.replace("\n", nl).replace(nl + nl, nl)
     brace = text.find("{", start)
     depth = 0
     i = brace
@@ -120,16 +122,17 @@ src = replace_fn_body(
     "using_public_server()",
 )
 
-src = sub_once(
-    src,
-    r"(pub fn get_builtin_option\(key: &str\) -> String \{\n)",
-    r"""\1    // custom build: these settings sections are not offered to users at all
-    if key == "hide-server-settings" || key == "hide-network-settings" {
-        return "Y".to_owned();
-    }
-""",
-    "get_builtin_option()",
+nl = "\r\n" if "\r\n" in src else "\n"
+anchor = re.search(r"pub fn get_builtin_option\(key: &str\) -> String \{(\r?\n)", src)
+if not anchor:
+    sys.exit("FAILED: get_builtin_option() signature not found")
+inject = (
+    "    // custom build: these settings sections are not offered to users at all" + nl
+    + '    if key == "hide-server-settings" || key == "hide-network-settings" {' + nl
+    + '        return "Y".to_owned();' + nl
+    + "    }" + nl
 )
+src = src[: anchor.end()] + inject + src[anchor.end():]
 write(COMMON, src)
 
 # --- verify -----------------------------------------------------------------
